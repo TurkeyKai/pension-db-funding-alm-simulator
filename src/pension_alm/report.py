@@ -7,7 +7,12 @@ from pathlib import Path
 from .engine import PensionALMReport
 
 
-def render_pension_report_html(rep: PensionALMReport, output_path: str | Path | None = None) -> str:
+def render_pension_report_html(
+    rep: PensionALMReport,
+    output_path: str | Path | None = None,
+    briefing: str | None = None,
+    used_lm_studio: bool = False,
+) -> str:
     """Render warm editorial HTML with 20-year Funded Ratio Stochastic Fan SVG."""
     all_v = rep.p10_funded_ratio_path + rep.p90_funded_ratio_path + [80.0, 100.0]
     lo, hi = max(40.0, min(all_v) - 5.0), max(all_v) + 5.0
@@ -45,6 +50,11 @@ def render_pension_report_html(rep: PensionALMReport, output_path: str | Path | 
         "</svg>"
     )
 
+    brief_card = ""
+    if briefing:
+        src = "Local LM Studio Live" if used_lm_studio else "Offline Deterministic Fallback"
+        brief_card = f'<div class="card"><h2 style="margin:0 0 8px;font-size:16px;color:#7c2d12">Pension ALM Actuary Memo ({src})</h2><pre style="white-space:pre-wrap;font-family:inherit;margin:0;font-size:13px;">{briefing}</pre></div>'
+
     html = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Defined-Benefit (DB) Pension Funding &amp; ALM Simulator</title>
@@ -71,6 +81,7 @@ h1{{margin:0 0 6px;color:#7c2d12;font-size:26px}}.sub{{color:#785a46;font-size:1
   </div>
 </div>
 <div class="card">{svg}</div>
+{brief_card}
 </div></body></html>"""
 
     if output_path is not None:
