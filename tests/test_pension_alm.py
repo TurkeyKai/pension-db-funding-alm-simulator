@@ -2,17 +2,23 @@
 
 from __future__ import annotations
 
+import io
+import json
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
+from unittest.mock import patch
 
 from pension_alm import (
     PensionMember,
     build_sample_plan_roster,
+    explain_pension_via_lm_studio,
     render_pension_report_html,
     simulate_pension_funding_alm,
     value_member_puc,
 )
+from pension_alm.cli import main as cli_main
 
 
 class TestPensionALM(unittest.TestCase):
@@ -53,6 +59,31 @@ class TestPensionALM(unittest.TestCase):
             self.assertTrue(out.exists())
             self.assertIn("<svg", html)
             self.assertIn("Funded Ratio", html)
+
+    def test_lm_studio_offline_fallback(self) -> None:
+        rep = simulate_pension_funding_alm(build_sample_plan_roster(), n_sims=100, seed=42)
+        with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("offline")):
+            txt, live = explain_pension_via_lm_studio(rep)
+        self.assertFalse(live)
+        self.assertIn("Offline Pension ALM Actuary Note", txt)
+
+    def test_lm_studio_live_mock(self) -> None:
+        rep = simulate_pension_funding_alm(build_sample_plan_roster(), n_sims=100, seed=42)
+        class _R(io.BytesIO):
+            def __enter__(self): return self
+            def __exit__(self, *a): return None
+        with patch("urllib.request.urlopen", return_value=_R(json.dumps({"choices": [{"message": {"content": "LDI glidepath lowers sub-80% solvency risk."}}]}).encode())):
+            txt, live = explain_pension_via_lm_studio(rep)
+        self.assertTrue(live)
+        self.assertIn("solvency risk", txt)
+
+    def test_cli_with_lm_studio_and_report(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "pension_cli.html"
+            with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("offline")):
+                rc = cli_main(["--lm-studio", "--report", str(out)])
+            self.assertEqual(rc, 0)
+            self.assertIn("Pension ALM Actuary Memo", out.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
